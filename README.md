@@ -7,6 +7,45 @@ The project uses the SpaceNet 7 – Multi-Temporal Urban Development Dataset for
 - Building footprint annotations in GeoJSON format, with building IDs for multi-temporal matching
 - Usable Data Masks (UDM)
 
+## Dataset Download
+
+UrbanChangePy uses the **SpaceNet 7 – Multi-Temporal Urban Development Dataset**.
+
+The sample dataset can be downloaded from the public SpaceNet 7 AWS S3 bucket.
+
+### 1. Install AWS CLI
+
+Install [AWS CLI](https://aws.amazon.com/cli/) if it is not already available.
+
+### 2. Download the sample dataset
+
+Run the following commands from the project root directory:
+
+```bash
+mkdir -p data
+
+aws s3 cp s3://spacenet-dataset/spacenet/SN7_buildings/tarballs/SN7_buildings_train_sample.tar.gz data/ --no-sign-request
+```
+
+### 3. Extract the dataset
+
+```bash
+tar -xzf data/SN7_buildings_train_sample.tar.gz -C data/
+```
+
+### 4. Dataset structure
+
+The extracted sample contains:
+
+- `images/` – Satellite imagery
+- `images_masked/` – Masked satellite imagery
+- `labels/` – Building annotations
+- `labels_match/` – Matched building annotations
+- `labels_match_pix/` – Pixel-coordinate building annotations
+- `UDM_masks/` – Usable Data Masks
+
+**Note:** The dataset is stored locally in the `data/` directory. Do not upload the original dataset to the repository.
+
 ## Installation
 
 ### 1. Clone the repository

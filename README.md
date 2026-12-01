@@ -7,6 +7,38 @@ The project uses the SpaceNet 7 – Multi-Temporal Urban Development Dataset for
 - Building footprint annotations in GeoJSON format, with building IDs for multi-temporal matching
 - Usable Data Masks (UDM)
 
+## Installation
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/yipeng-913/geospatial-processing-project.git
+cd UrbanChangePy
+```
+
+### 2. Create and activate a Conda environment
+
+```bash
+conda create -n urbanchangepy python=3.10
+conda activate urbanchangepy
+```
+
+### 3. Install the project and its dependencies
+
+```bash
+python -m pip install -e ".[dev]"
+```
+
+This command installs UrbanChangePy, its required dependencies, and the development dependencies (including pytest).
+
+### 4. Run the tests
+
+```bash
+python -m pytest
+```
+
+**Note:** The project dependencies are defined in `pyproject.toml`. There is no need to install them individually.
+
 ## 代码规范（Coding Standards）
 
 为了保证项目代码的一致性、可读性和可维护性，所有组员应遵守以下规范：

@@ -1,8 +1,0 @@
-Metadata-Version: 2.4
-Name: urbanchangepy
-Version: 0.1.0
-Summary: A Python library for multi-temporal urban building change detection
-Requires-Python: >=3.10
-Requires-Dist: rasterio
-Requires-Dist: geopandas
-Requires-Dist: shapely

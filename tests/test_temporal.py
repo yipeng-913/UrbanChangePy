@@ -10,6 +10,7 @@ from shapely.geometry import box
 from urbanchangepy.preprocessing.temporal import (
     check_spatial_alignment,
     load_temporal_data,
+    load_validated_temporal_series,
     validate_temporal_data,
 )
 
@@ -241,3 +242,29 @@ def test_validate_temporal_data_does_not_assume_placeholder_id_is_unique(
             validate_temporal_data([item], id_column="Id")
     finally:
         item.close()
+
+
+def test_load_validated_temporal_series_runs_complete_pipeline(tmp_path):
+    """Discover, load, and validate every month in an AOI directory."""
+    create_month(tmp_path, "2020-06")
+    create_month(tmp_path, "2020-07", include_udm=False)
+
+    items = load_validated_temporal_series(tmp_path)
+    try:
+        assert [item.period for item in items] == ["2020-06", "2020-07"]
+        assert all(len(item.footprints) == 1 for item in items)
+        assert [item.udm is not None for item in items] == [True, False]
+    finally:
+        for item in items:
+            item.close()
+
+
+def test_load_validated_temporal_series_closes_items_on_validation_error(
+    tmp_path,
+):
+    """Close already-open raster resources when validation fails."""
+    create_month(tmp_path, "2020-06")
+    create_month(tmp_path, "2020-08")
+
+    with pytest.raises(ValueError, match="2020-07"):
+        load_validated_temporal_series(tmp_path)

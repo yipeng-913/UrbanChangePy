@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -129,6 +130,76 @@ def load_temporal_data(
             image.close()
         if udm is not None:
             udm.close()
+        raise
+
+
+def load_validated_temporal_series(
+    data_directory: str | Path,
+    *,
+    id_column: str | None = None,
+    require_udm: bool = False,
+    require_building_ids: bool = False,
+    require_contiguous: bool = True,
+) -> list[TemporalData]:
+    """Load and validate every monthly image found in one AOI directory.
+
+    Months are discovered from filenames under ``images``. Each discovered
+    month must have building annotations. UDM files remain optional unless
+    ``require_udm`` is set. If loading or validation fails, opened raster
+    readers are closed before the exception is raised.
+
+    Args:
+        data_directory: Root directory for one AOI's monthly data.
+        id_column: Building ID column to require in every label layer.
+        require_udm: Require a UDM for every discovered month.
+        require_building_ids: Require a canonical building ID field.
+        require_contiguous: Require every month between the first and last.
+
+    Returns:
+        Loaded temporal items. Call ``close()`` on each item when finished, or
+        use each item as a context manager.
+
+    Raises:
+        FileNotFoundError: If the directory contains no monthly images or a
+            discovered month is missing required data.
+        ValueError: If temporal data is ambiguous or fails validation.
+    """
+    root = Path(data_directory)
+    image_directory = root / "images"
+    if not image_directory.is_dir():
+        raise FileNotFoundError(
+            f"Satellite image directory not found: {image_directory}"
+        )
+
+    image_paths = sorted(
+        [*image_directory.glob("*.tif"), *image_directory.glob("*.tiff")]
+    )
+    months = []
+    for path in image_paths:
+        match = re.search(r"monthly_(\d{4})_(\d{2})_mosaic_", path.name)
+        if match:
+            months.append(f"{match.group(1)}-{match.group(2)}")
+    if not months:
+        raise FileNotFoundError(
+            f"No monthly satellite images found in {image_directory}"
+        )
+    months.sort()
+
+    items: list[TemporalData] = []
+    try:
+        for month in months:
+            items.append(load_temporal_data(root, month))
+        validate_temporal_data(
+            items,
+            id_column=id_column,
+            require_udm=require_udm,
+            require_building_ids=require_building_ids,
+            require_contiguous=require_contiguous,
+        )
+        return items
+    except Exception:
+        for item in items:
+            item.close()
         raise
 
 

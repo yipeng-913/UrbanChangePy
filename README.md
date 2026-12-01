@@ -39,6 +39,59 @@ python -m pytest
 
 **Note:** The project dependencies are defined in `pyproject.toml`. There is no need to install them individually.
 
+## Monthly preprocessing workflow
+
+Place one AOI's monthly files in the following directory layout. UDM files are
+optional because some SpaceNet 7 months do not have a mask.
+
+```text
+<aoi-directory>/
+├── images/
+│   └── global_monthly_YYYY_MM_mosaic_<AOI>.tif
+├── labels/
+│   └── global_monthly_YYYY_MM_mosaic_<AOI>_Buildings.geojson
+└── UDM_masks/
+    └── global_monthly_YYYY_MM_mosaic_<AOI>_UDM.tif
+```
+
+Load and validate all months in an AOI directory:
+
+```python
+from pathlib import Path
+
+from urbanchangepy.preprocessing.raster import (
+    inspect_udm,
+    usable_pixel_mask,
+)
+from urbanchangepy.preprocessing.temporal import (
+    load_validated_temporal_series,
+)
+
+aoi_directory = Path("data/sample/L15-0506E-1204N_2027_3374_13")
+months = load_validated_temporal_series(aoi_directory)
+try:
+    for month in months:
+        print(month.period, len(month.footprints), month.image.crs)
+        if month.udm is not None:
+            print(inspect_udm(month.udm).unique_values_by_band)
+            usable = usable_pixel_mask(month.udm)
+            print("usable pixels:", int(usable.sum()))
+finally:
+    for month in months:
+        month.close()
+```
+
+The loader checks monthly continuity, raster metadata, vector geometry, CRS,
+spatial overlap, and UDM alignment. UDM coverage may be made mandatory with
+`require_udm=True`. A canonical `building_id` property is checked when present;
+the raw sample's repeated `Id=0` property is treated as a placeholder, not a
+building identifier. Supply `id_column` when your annotation files use a
+different, meaningful ID field.
+
+The SpaceNet 7 integration test uses the sample AOI under `data/sample` when it
+is available. Set `URBANCHANGEPY_SPACENET_SAMPLE` to another AOI directory to
+run that test against a different local sample.
+
 ## 代码规范（Coding Standards）
 
 为了保证项目代码的一致性、可读性和可维护性，所有组员应遵守以下规范：

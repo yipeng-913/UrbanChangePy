@@ -1,15 +1,42 @@
-def calculate_iou(shape_t1, shape_t2):
-    """Return the intersection area divided by the union area."""
+from geopandas import GeoDataFrame
+from shapely.geometry.base import BaseGeometry
+
+
+def calculate_iou(shape_t1: BaseGeometry, shape_t2: BaseGeometry) -> float:
+    """Return the IoU of two geometries in the same CRS.
+
+    The inputs are the footprints from the earlier and later time steps.
+    Their union must have positive area.
+    """
     overlap = shape_t1.intersection(shape_t2).area
     union = shape_t1.union(shape_t2).area
+    if union <= 0:
+        raise ValueError("The geometries must have a positive union area.")
     return overlap / union
 
 
-def match_buildings(footprints_t1, footprints_t2, iou_threshold=0.5):
-    """Return one-to-one matches as (T1 row, T2 row, IoU) tuples.
+def match_buildings(
+    footprints_t1: GeoDataFrame,
+    footprints_t2: GeoDataFrame,
+    iou_threshold: float = 0.5,
+) -> list[tuple[int, int, float]]:
+    """Match building footprints one-to-one in descending IoU order.
 
-    Both inputs must contain valid building footprints in the same CRS.
+    The two input tables must contain valid footprints in the same CRS.
+    Only candidate pairs with IoU at or above iou_threshold are considered.
+
+    Return a list of (T1 row position, T2 row position, IoU) tuples.
+    Row positions are zero-based.
     """
+    if not 0 <= iou_threshold <= 1:
+        raise ValueError("The IoU threshold must be between 0 and 1.")
+
+    if footprints_t1.crs is None or footprints_t2.crs is None:
+        raise ValueError("Both footprint tables must have a CRS.")
+
+    if footprints_t1.crs != footprints_t2.crs:
+        raise ValueError("Both footprint tables must use the same CRS.")
+
     spatial_index = footprints_t2.sindex
     candidate_pairs = []
 
@@ -23,6 +50,7 @@ def match_buildings(footprints_t1, footprints_t2, iou_threshold=0.5):
             if score >= iou_threshold:
                 candidate_pairs.append((score, position_t1, int(position_t2)))
 
+    # Give higher-IoU pairs first choice when they share a footprint.
     candidate_pairs.sort(reverse=True)
 
     matches = []

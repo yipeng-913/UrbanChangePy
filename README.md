@@ -168,3 +168,37 @@ run that test against a different local sample.
 8. **代码风格**
    - 遵循 Python PEP 8 编码规范。
    - 保持代码格式统一，避免不必要的复杂结构。
+
+## Building matching and change detection
+
+Part 2 takes two GeoDataFrames of building footprints in the same metre-based
+projected CRS. `match_buildings` finds overlapping candidates with a spatial
+index, scores them by intersection over union (IoU), and assigns one-to-one
+matches in descending IoU order. The default IoU threshold is `0.5`.
+
+```python
+from urbanchangepy.matching.building_matching import match_buildings
+from urbanchangepy.matching.change_detection import detect_changes
+
+matches = match_buildings(footprints_t1, footprints_t2, iou_threshold=0.5)
+changes = detect_changes(footprints_t1, footprints_t2, matches)
+```
+
+The output is a GeoDataFrame with a change type, footprint areas at both times,
+area change in square metres, match IoU, and geometry. Unmatched footprints are
+labelled `possibly_added` or `possibly_removed`.
+
+### Tests and sample evaluation
+
+With the project environment active, run these commands from the repository root:
+
+```bash
+python -m pytest tests/test_building_change_detection.py -q
+python evaluate_sample_matching.py
+```
+
+The evaluation uses `labels_match` from the SpaceNet 7 sample AOI
+`L15-0506E-1204N_2027_3374_13` for January and February 2018. Matching uses geometry;
+building IDs are used only to score the predicted pairs. At an IoU threshold
+of 0.5, all 2,273 predicted pairs matched the 2,273 reference pairs, giving
+100% precision and 100% recall for this sample and month pair.

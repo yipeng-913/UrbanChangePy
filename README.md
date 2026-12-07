@@ -1,170 +1,212 @@
 # UrbanChangePy
-**A Python geospatial library for multi-temporal urban building change detection and spatial analysis.**
 
-## Dataset
-The project uses the SpaceNet 7 – Multi-Temporal Urban Development Dataset for development and testing.The dataset provides monthly satellite imagery and corresponding building footprint annotations.The current development uses the SpaceNet 7 data, including:
-- GeoTIFF satellite imagery
-- Building footprint annotations in GeoJSON format, with building IDs for multi-temporal matching
-- Usable Data Masks (UDM)
+A reusable Python geospatial library for multi-temporal urban building change detection and spatial analysis.
 
-## Dataset Download
+UrbanChangePy matches **existing building footprint annotations** across time; it does not extract buildings from satellite imagery using machine learning. It produces building-level changes, fixed-grid urban indicators, temporal summaries and maps. Usable Data Masks (UDM) help identify changes for which observation quality is insufficient.
 
-UrbanChangePy uses the **SpaceNet 7 – Multi-Temporal Urban Development Dataset**.
+## Quick start (Python 3.10+)
 
-The sample dataset can be downloaded from the public SpaceNet 7 AWS S3 bucket.
-
-### 1. Install AWS CLI
-
-Install [AWS CLI](https://aws.amazon.com/cli/) if it is not already available.
-
-### 2. Download the sample dataset
-
-Run the following commands from the project root directory:
-
-```bash
-mkdir -p data
-
-aws s3 cp s3://spacenet-dataset/spacenet/SN7_buildings/tarballs/SN7_buildings_train_sample.tar.gz data/ --no-sign-request
-```
-
-### 3. Extract the dataset
-
-```bash
-tar -xzf data/SN7_buildings_train_sample.tar.gz -C data/
-```
-
-### 4. Dataset structure
-
-The extracted sample contains:
-
-- `images/` – Satellite imagery
-- `images_masked/` – Masked satellite imagery
-- `labels/` – Building annotations
-- `labels_match/` – Matched building annotations
-- `labels_match_pix/` – Pixel-coordinate building annotations
-- `UDM_masks/` – Usable Data Masks
-
-**Note:** The dataset is stored locally in the `data/` directory. Do not upload the original dataset to the repository.
-
-## Installation
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/yipeng-913/geospatial-processing-project.git
-cd UrbanChangePy
-```
-
-### 2. Create and activate a Conda environment
+Extract the complete project and open its root directory in VS Code. Either activate an existing environment or create one:
 
 ```bash
 conda create -n urbanchangepy python=3.10
 conda activate urbanchangepy
-```
-
-### 3. Install the project and its dependencies
-
-```bash
 python -m pip install -e ".[dev]"
+python -m pytest -v
 ```
 
-This command installs UrbanChangePy, its required dependencies, and the development dependencies (including pytest).
+Alternatively, use `python -m venv .venv` and activate it (PowerShell: `.\.venv\Scripts\Activate.ps1`; macOS/Linux: `source .venv/bin/activate`). The dependencies are defined in `pyproject.toml`.
 
-### 4. Run the tests
+### Run the synthetic demo
 
 ```bash
-python -m pytest
+python scripts/create_demo_data.py
+python run_spatial_analysis.py --aoi data/demo --t1 2018-01 --t2 2018-03 --mode pair --output outputs_demo_pair
+python run_spatial_analysis.py --aoi data/demo --t1 2018-01 --t2 2018-03 --mode series --output outputs_demo_series
 ```
 
-**Note:** The project dependencies are defined in `pyproject.toml`. There is no need to install them individually.
+The generated demo contains three months and has 3, 3 and 4 buildings respectively. Pair mode compares January directly to March. Series mode compares January–February and February–March. The raster pixels and footprints are synthetic.
 
-## Monthly preprocessing workflow
+## Real dataset: SpaceNet 7
 
-Place one AOI's monthly files in the following directory layout. UDM files are
-optional because some SpaceNet 7 months do not have a mask.
+The project uses the SpaceNet 7 Multi-Temporal Urban Development Dataset for development and evaluation. It expects monthly GeoTIFF satellite imagery, GeoJSON building footprints and optional single-band uint8 UDMs. Download the sample from the public S3 bucket using [AWS CLI](https://aws.amazon.com/cli/). Run from the project root (the `data/` directory already exists):
+
+```bash
+aws s3 cp s3://spacenet-dataset/spacenet/SN7_buildings/tarballs/SN7_buildings_train_sample.tar.gz data/ --no-sign-request
+tar -xzf data/SN7_buildings_train_sample.tar.gz -C data/
+```
+
+Expected layout of one AOI (Area of Interest):
 
 ```text
-<aoi-directory>/
-├── images/
-│   └── global_monthly_YYYY_MM_mosaic_<AOI>.tif
-├── labels/
-│   └── global_monthly_YYYY_MM_mosaic_<AOI>_Buildings.geojson
-└── UDM_masks/
-    └── global_monthly_YYYY_MM_mosaic_<AOI>_UDM.tif
+data/sample/L15-0506E-1204N_2027_3374_13/
+├── images/          global_monthly_YYYY_MM_mosaic_<AOI>.tif
+├── labels/          global_monthly_YYYY_MM_mosaic_<AOI>_Buildings.geojson
+├── UDM_masks/       global_monthly_YYYY_MM_mosaic_<AOI>_UDM.tif (optional)
+├── labels_match/    reference IDs for evaluation (optional for analysis)
+├── labels_match_pix/ (not used by analysis)
+└── images_masked/    (not used by analysis)
 ```
 
-Load and validate all months in an AOI directory:
+Do not commit the original dataset to Git. If your data are extracted elsewhere, pass the path of the actual AOI folder containing `images/` and `labels/` using `--aoi`.
+
+## Run real analysis
+
+Directly compare two user-selected months:
+
+```bash
+python run_spatial_analysis.py --aoi "data/sample/L15-0506E-1204N_2027_3374_13" --t1 2018-01 --t2 2019-12 --mode pair --cell-size 100 --iou-threshold 0.5 --min-usable-fraction 0.8 --output outputs_pair
+```
+
+Analyze all adjacent monthly pairs within the specified range:
+
+```bash
+python run_spatial_analysis.py --aoi "data/sample/L15-0506E-1204N_2027_3374_13" --t1 2018-01 --t2 2019-12 --mode series --output outputs_series
+```
+
+Omit dates to run all available consecutive months in the AOI. With the default sample path, the following is sufficient:
+
+```bash
+python run_spatial_analysis.py
+```
+
+| Argument | Meaning | Default |
+|---|---|---|
+| `--aoi` | Path to one AOI folder | `data/sample/L15-0506E-1204N_2027_3374_13` |
+| `--t1` | First observation, YYYY-MM | First available month in series mode |
+| `--t2` | Last observation, YYYY-MM | Last available month in series mode |
+| `--mode` | `pair` (endpoints) or `series` (adjacent pairs) | `series` |
+| `--cell-size` | Grid size in metres | 100 |
+| `--iou-threshold` | Minimum IoU for matching, in (0,1] | 0.5 |
+| `--min-usable-fraction` | Minimum usable pixel fraction | 0.8 |
+| `--output` | Output folder | `outputs` |
+
+Both dates must be supplied together, and T1 must precede T2. Pair mode requires both dates and produces one comparison and two observation rows; series mode produces N−1 comparisons for N selected months. This version loads and validates the whole contiguous AOI before selecting periods, including in pair mode. A missing or invalid unrelated month can therefore prevent analysis. Use different output directories to retain results from different runs. `python run_spatial_analysis.py --help` displays the supported options.
+
+## Workflow and team contributions
+
+```text
+User input (AOI, T1, T2, mode, thresholds, grid size)
+  -> Person 1: Raster / vector loading, CRS, alignment and temporal validation
+  -> Validated TemporalData objects
+  -> Person 2: Spatial index, polygon IoU, greedy one-to-one matching
+  -> Preliminary change classification and UDM quality assessment
+  -> Building change GeoDataFrame
+  -> Person 3: Restore original geometries, fixed grid, spatial join and intersection
+  -> Grid aggregation, growth indicators and temporal summaries
+  -> GeoJSON / CSV / PNG
+```
+
+| Module | Responsibility |
+|---|---|
+| `preprocessing/raster.py` | GeoTIFF and UDM loading, metadata, aligned usable pixel mask |
+| `preprocessing/vector.py` | GeoJSON loading, geometry and ID checks |
+| `preprocessing/validation.py` | CRS, reprojection, extent and metadata validation |
+| `preprocessing/temporal.py` | Monthly TemporalData and validated series |
+| `matching/building_matching.py` | IoU, spatial candidate search, greedy one-to-one assignment |
+| `matching/change_detection.py` | Candidate change classification and complete pair analysis |
+| `matching/observation.py` | UDM quality assessment |
+| `matching/evaluation.py` | Reference-ID matching metrics |
+| `analysis/grid.py` | Fixed metric grid generation, optional study-area clipping |
+| `analysis/aggregation.py` | Original geometries, representative-point counts, polygon intersection and union |
+| `analysis/statistics.py` | Growth rate, building density and coverage ratio |
+| `analysis/temporal_analysis.py` | Ordered temporal summaries |
+| `analysis/export.py` | GeoJSON, CSV and PNG export |
+| `visualization/` | Change map, descriptive hotspot map and temporal charts |
+| `run_spatial_analysis.py` | Unified command-line workflow |
+| `evaluate_sample_matching.py` | Independent reference matching evaluation |
+
+### Python API example
 
 ```python
-from pathlib import Path
+from urbanchangepy.preprocessing.temporal import load_validated_temporal_series
+from urbanchangepy.matching import analyze_building_changes
+from urbanchangepy.analysis import attach_original_geometries
 
-from urbanchangepy.preprocessing.raster import (
-    inspect_udm,
-    usable_pixel_mask,
-)
-from urbanchangepy.preprocessing.temporal import (
-    load_validated_temporal_series,
-)
-
-aoi_directory = Path("data/sample/L15-0506E-1204N_2027_3374_13")
-months = load_validated_temporal_series(aoi_directory)
+months = load_validated_temporal_series("data/demo")
 try:
-    for month in months:
-        print(month.period, len(month.footprints), month.image.crs)
-        if month.udm is not None:
-            print(inspect_udm(month.udm).unique_values_by_band)
-            usable = usable_pixel_mask(month.udm)
-            print("usable pixels:", int(usable.sum()))
+    by_period = {month.period: month for month in months}
+    t1 = by_period["2018-01"]
+    t2 = by_period["2018-03"]
+    changes = analyze_building_changes(t1, t2)
+    changes = attach_original_geometries(changes, t1, t2)
+    print(changes[["period_t1", "period_t2", "change_type"]])
 finally:
     for month in months:
         month.close()
 ```
 
-The loader checks monthly continuity, raster metadata, vector geometry, CRS,
-spatial overlap, and UDM alignment. UDM coverage may be made mandatory with
-`require_udm=True`. A canonical `building_id` property is checked when present;
-the raw sample's repeated `Id=0` property is treated as a placeholder, not a
-building identifier. Supply `id_column` when your annotation files use a
-different, meaningful ID field.
+The lower-level preprocessing API can load a single month via `load_temporal_data()`. It also supports `require_udm=True` for mandatory masks. A canonical `building_id` field is checked if present; repeated raw `Id=0` is treated as a placeholder. Specify `id_column` explicitly when meaningful IDs exist.
 
-The SpaceNet 7 integration test uses the sample AOI under `data/sample` when it
-is available. Set `URBANCHANGEPY_SPACENET_SAMPLE` to another AOI directory to
-run that test against a different local sample.
+## Outputs
 
-## 代码规范（Coding Standards）
+| File | Content |
+|---|---|
+| `building_changes.geojson` | Building-level change records for all selected pairs |
+| `grid_statistics.geojson` | Fixed-grid spatial indicators for all selected pairs |
+| `monthly_statistics.csv` | Observation counts, coverage, density and change indicators |
+| `change_map.png` | Pair mode: building changes between the dates named in the title |
+| `growth_hotspot_map.png` | Pair mode: growth concentration between the dates named in the title |
+| `temporal_trend.png` | Pair mode: endpoint count comparison bars. Series mode: monthly count trend. Both label the first and last counts. |
+| `monthly_change_candidates.png` | Series mode: monthly additions above zero and removals below zero, with hatching for suspected events |
+| `quarterly_hotspot_maps.png` | Series mode: quarterly addition totals on a fixed grid with a shared color scale |
 
-为了保证项目代码的一致性、可读性和可维护性，所有组员应遵守以下规范：
+Series figures use the later month of each adjacent comparison. Quarterly panels sum additions across the selected comparison months and label quarters with fewer than three months. With reference IDs, additions and removals are persistence-supported candidates. Use separate output folders for pair and series runs.
 
-1. **命名规范**
-   - 函数名和变量名使用小写字母及下划线（`snake_case`）。
-   - 类名使用大驼峰命名（`PascalCase`）。
-   - 常量使用大写字母及下划线（`UPPER_CASE`）。
+GeoJSON uses EPSG:4326; area fields stay in m². Secondary geometries are stored as WKT attributes in EPSG:4326. `id_t1` / `id_t2` are zero-based row positions, not stable building IDs. Preserve the source footprint order during matching and geometry recovery.
 
-2. **类型声明（Type Hints）**
-   - 函数参数和返回值应尽量声明数据类型。
-   - 例如：`def load_data(path: str) -> GeoDataFrame:`
+Count each building once using its representative point. Split footprint areas across cells via polygon intersection, and use polygon union for observed coverage. The observed net change and quality-supported net change are different concepts; changes flagged uncertain are excluded from quality-supported event counts and area contributions. Coverage statistics include the observed footprint annotations. A zero baseline yields undefined growth, not infinite growth. First observation has no preceding changes. Pair mode growth covers the full interval, not a monthly rate; `interval_months` records its length. Maps in series mode visualize the last pair, while data tables include all comparisons.
 
-3. **文档字符串（Docstrings）**
-   - 每个函数都应包含 Docstring。
-   - 简要说明函数的用途、输入参数和返回值。
-   - 统一使用英语编写。
+## Matching evaluation (optional)
 
-4. **代码注释（Comments）**
-   - 复杂算法和关键操作应添加注释。
-   - 注释统一使用英语，说明代码的目的和逻辑。
+Evaluate geometry-only matches against the known reference IDs in `labels_match/`, separately from production analysis:
 
-5. **函数设计**
-   - 每个函数尽量只负责一项明确的任务。
-   - 避免重复代码，提高代码复用性。
+```bash
+python evaluate_sample_matching.py --t1 2018-01 --t2 2018-02
+```
 
-6. **错误处理**
-   - 对文件路径、输入数据和几何对象进行必要的检查。
-   - 使用适当的异常处理，避免程序意外终止。
+For the included synthetic demo:
 
-7. **单元测试（Unit Tests）**
-   - 每个主要功能都应编写对应的单元测试。
-   - 确保函数在正常和异常情况下都能正确运行。
+```bash
+python evaluate_sample_matching.py --reference-dir data/demo/labels_match --aoi DEMO --t1 2018-01 --t2 2018-03
+```
 
-8. **代码风格**
-   - 遵循 Python PEP 8 编码规范。
-   - 保持代码格式统一，避免不必要的复杂结构。
+Outputs: TP, FP, FN, precision, recall and F1. The demo has two correct matches and no false positives or false negatives; this does not establish accuracy on real imagery or change classification accuracy.
+
+## Testing
+
+```bash
+python -m pytest -v
+```
+
+The tests include corresponding module-level unit tests, synthetic file integration tests between Persons 1 and 2, the three-person pipeline, output export and time selection. Real sample preprocessing integration is skipped when the sample is absent. To use a nondefault local sample path in PowerShell:
+
+```powershell
+$env:URBANCHANGEPY_SPACENET_SAMPLE = "data/sample/L15-0506E-1204N_2027_3374_13"
+python -m pytest tests/test_preprocessing_integration.py -v
+```
+
+This original test assumes the 24-month 2018–2019 sample. See `docs/VERIFICATION.md` for the integrated package's actual verification results.
+
+## Limitations
+
+- Footprint annotations are required; the library does not automatically detect buildings from raw imagery.
+- The current matching is greedy and one-to-one, not globally optimal; split/merge and major footprint shifts can be misclassified.
+- Missing masks, low usable fraction, no selected pixels or insufficient mask coverage result in uncertain candidate changes. Good UDM quality does not prove a real demolition or construction.
+- Inputs must follow the SpaceNet 7 file naming and grid alignment assumptions. The inherited preprocessing overlap check rejects entirely empty monthly footprint layers.
+- The hotspot visualization is descriptive, not a statistical significance test. Thresholds are initial project design choices and should be validated using real data.
+- Source package is integrated and synthetic tests were run; real SpaceNet 7 data are not included and full real-data performance is not yet verified here.
+
+## Coding standards and contribution
+
+1. Use `snake_case` for functions/variables, `PascalCase` for classes, `UPPER_CASE` for constants.
+2. Add type hints for arguments and returns where practical.
+3. Use English docstrings that describe the purpose, inputs and outputs of each function.
+4. Use English comments for complex algorithms and key operations.
+5. Keep functions focused and avoid duplicate code; reuse the earlier modules.
+6. Validate paths, input types and geometries; raise appropriate errors.
+7. Write corresponding unit tests for normal and exceptional cases; run integration tests.
+8. Follow PEP 8 and consistent formatting.
+9. Keep public interfaces backward compatible: preserve names, parameters, defaults, types, return schemas, CRS/units, row positions and behavior. Discuss breaking changes with downstream members before merging. Work on a dedicated branch and use pull requests after running the whole test suite.
+
+The historical Person 2 and Person 3 notes are in `docs/`; this root README supersedes any older CLI examples. The upstream repository is https://github.com/yipeng-913/UrbanChangePy.
